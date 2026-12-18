@@ -3,72 +3,122 @@ plan_id: 001-persistent-tasks-and-web-task-board
 spec: 001-persistent-tasks-and-web-task-board
 feature: Tasks stored in PostgreSQL and a task board on the web site's start page
 gitops_app: ika100-demo/taskboard51-gitops
-status: draft
+status: completed
 repos:
-  - id: taskboard51-gitops
-    shape: gitops-app
-    summary: Postgres for the Task API, two API instances in dev, and the API address for the web site
-    acs: [AC-001.1, AC-001.2, AC-001.4]
-    order: before-merge
-    gitops:
-      - {resource: postgres}
-      - {uses: postgres, component: taskboard51-api}
-      - {replicas: 2, component: taskboard51-api, instance: dev}
-      - {env: {API_URL: 'http://taskboard51-api'}, component: taskboard51-web}
-    arguments: |
-      The API reads DATABASE_URL (and PG*) from the postgres resource's connection Secret; the web site reads API_URL.
-      dev is the only instance of both components today; staging/prod get the same wiring when they are added (A10).
-    depends_on: []
-    done: false
-  - id: taskboard51-api
-    shape: service-python
-    summary: Store tasks durably in PostgreSQL
-    acs: [AC-001.1, AC-001.2, AC-001.3, AC-001.5, AC-001.6, AC-001.7]
-    criteria:
-      - "Given tasks \"A\", \"B\" and \"C\" were created through `POST /tasks` in that order, when the service is restarted against the same database and a client sends `GET /tasks`, then the response is `200` with those three tasks in creation order, each with the same `id`, `title` and `due_date` its create response returned (system AC-001.1)"
-      - "Given two instances of the service use the same database, when a client creates a task through `POST /tasks` on one instance and gets `201`, then `GET /tasks` on the other instance lists that task (system AC-001.2)"
-      - "Given the service cannot reach its database, when a client sends `GET /tasks` or `POST /tasks`, then the response is `503` with a JSON body whose `detail` is a non-empty string, and `GET /ready` answers `503` until the database is reachable again (system AC-001.3)"
-      - "Given the database was unreachable while a client sent `POST /tasks` (answered `503`), when the database is reachable again and a client sends `GET /tasks`, then that task is not listed (system AC-001.3)"
-      - "Given no task is stored in the database, when a client sends `GET /tasks`, then the response is `200` with an empty JSON array `[]` (system AC-001.5) (replaces AC-001.4)"
-      - "Given a running service with a reachable database, when a client sends `POST /tasks` with `{\"title\": \"Write report\", \"due_date\": \"2027-01-15\"}`, then the response is `201` and a following `GET /tasks` lists a task with that `id`, `title` \"Write report\" and `due_date` \"2027-01-15\" (system AC-001.6)"
-      - "Given a running service with a reachable database, when a client sends `POST /tasks` with a `title` that is missing, empty, only whitespace or longer than 200 characters after trimming, then the response is `422` with a `detail` entry whose `loc` ends in `title`, and a following `GET /tasks` lists no new task (system AC-001.7)"
-    arguments: |
-      Mark the non-goal "Durable storage: tasks are lost when the service restarts, and each replica holds its own tasks"
-      of spec 001 superseded by this spec. Keep the HTTP contract of spec 001 unchanged (A2); only the store changes.
-      Creation order must hold across instances: order by a database-assigned sequence, not by process-local state.
-      The schema is created by the service itself (idempotent at startup or a migration tool of the repo's choice).
-      Tests need a real PostgreSQL (e.g. testcontainers or a devbox service); the 503 case can use an unreachable DSN.
-    depends_on: []
-    done: false
-  - id: taskboard51-web
-    shape: web-nextjs
-    summary: Task board on the start page
-    acs: [AC-001.4, AC-001.5, AC-001.6, AC-001.7, AC-001.8]
-    criteria:
-      - "Given `GET /tasks` on the Task API returns tasks, when a person opens `/`, then the page lists every returned task in the order returned, each showing its `title` and its `due_date` as `YYYY-MM-DD`, or the text \"No due date\" when `due_date` is `null` (system AC-001.4)"
-      - "Given `GET /tasks` returns `[]`, when a person opens `/`, then the page shows the text \"No tasks yet.\" and the create form with a title field and a date-picker due date field (system AC-001.5)"
-      - "Given the board is open, when a person enters the title \"Write report\" and the due date 2027-01-15 and submits, then `POST /tasks` is sent with `{\"title\": \"Write report\", \"due_date\": \"2027-01-15\"}`, and on `201` the returned task appears in the list without a page reload and both fields are emptied (system AC-001.6)"
-      - "Given the board is open, when a person submits a title with an empty due date, then `POST /tasks` is sent with `due_date` `null` and on `201` the task appears showing \"No due date\" (system AC-001.6)"
-      - "Given the board is open, when a person submits an empty or whitespace-only title or a title longer than 200 characters after trimming, then the page shows \"Enter a title of 1 to 200 characters.\" at the title field, keeps the entered values and sends no `POST /tasks` (system AC-001.7)"
-      - "Given the board is open, when `POST /tasks` answers `422` with a `detail` entry whose `loc` ends in `title`, then the page shows \"Enter a title of 1 to 200 characters.\" at the title field and keeps the entered values (system AC-001.7)"
-      - "Given `GET /tasks` cannot be reached, times out or answers anything but `200` with a JSON array, when a person opens `/`, then the page shows \"Tasks could not be loaded. Try again later.\" instead of the list (system AC-001.8)"
-      - "Given `POST /tasks` cannot be reached, times out or answers anything but `201` or a `422` naming `title`, when a person submits the form, then the page shows \"The task could not be saved. Try again.\" and keeps the entered values (system AC-001.8)"
-    arguments: |
-      The board is the start page `/` (A5), texts in English as quoted (A8), no login (A9).
-      The site calls the Task API from the server only (Server Component for the list, a Server Action or route
-      handler for the create), at the base URL in env API_URL (in the cluster http://taskboard51-api); never from the browser.
-      Show `due_date` as the API's string; do not parse it into a Date (time-zone shifts).
-    depends_on: []
-    done: false
+- id: taskboard51-gitops
+  shape: gitops-app
+  summary: Postgres for the Task API, two API instances in dev, and the API address for the web site
+  acs:
+  - AC-001.1
+  - AC-001.2
+  - AC-001.4
+  order: before-merge
+  gitops:
+  - resource: postgres
+  - uses: postgres
+    component: taskboard51-api
+  - replicas: 2
+    component: taskboard51-api
+    instance: dev
+  - env:
+      API_URL: http://taskboard51-api
+    component: taskboard51-web
+  arguments: |
+    The API reads DATABASE_URL (and PG*) from the postgres resource's connection Secret; the web site reads API_URL.
+    dev is the only instance of both components today; staging/prod get the same wiring when they are added (A10).
+  depends_on: []
+  done: true
+- id: taskboard51-api
+  shape: service-python
+  summary: Store tasks durably in PostgreSQL
+  acs:
+  - AC-001.1
+  - AC-001.2
+  - AC-001.3
+  - AC-001.5
+  - AC-001.6
+  - AC-001.7
+  criteria:
+  - Given tasks "A", "B" and "C" were created through `POST /tasks` in that order, when the service is
+    restarted against the same database and a client sends `GET /tasks`, then the response is `200` with
+    those three tasks in creation order, each with the same `id`, `title` and `due_date` its create response
+    returned (system AC-001.1)
+  - Given two instances of the service use the same database, when a client creates a task through `POST
+    /tasks` on one instance and gets `201`, then `GET /tasks` on the other instance lists that task (system
+    AC-001.2)
+  - Given the service cannot reach its database, when a client sends `GET /tasks` or `POST /tasks`, then
+    the response is `503` with a JSON body whose `detail` is a non-empty string, and `GET /ready` answers
+    `503` until the database is reachable again (system AC-001.3)
+  - Given the database was unreachable while a client sent `POST /tasks` (answered `503`), when the database
+    is reachable again and a client sends `GET /tasks`, then that task is not listed (system AC-001.3)
+  - Given no task is stored in the database, when a client sends `GET /tasks`, then the response is `200`
+    with an empty JSON array `[]` (system AC-001.5) (replaces AC-001.4)
+  - 'Given a running service with a reachable database, when a client sends `POST /tasks` with `{"title":
+    "Write report", "due_date": "2027-01-15"}`, then the response is `201` and a following `GET /tasks`
+    lists a task with that `id`, `title` "Write report" and `due_date` "2027-01-15" (system AC-001.6)'
+  - Given a running service with a reachable database, when a client sends `POST /tasks` with a `title`
+    that is missing, empty, only whitespace or longer than 200 characters after trimming, then the response
+    is `422` with a `detail` entry whose `loc` ends in `title`, and a following `GET /tasks` lists no
+    new task (system AC-001.7)
+  arguments: |
+    Mark the non-goal "Durable storage: tasks are lost when the service restarts, and each replica holds its own tasks"
+    of spec 001 superseded by this spec. Keep the HTTP contract of spec 001 unchanged (A2); only the store changes.
+    Creation order must hold across instances: order by a database-assigned sequence, not by process-local state.
+    The schema is created by the service itself (idempotent at startup or a migration tool of the repo's choice).
+    Tests need a real PostgreSQL (e.g. testcontainers or a devbox service); the 503 case can use an unreachable DSN.
+  depends_on: []
+  done: true
+- id: taskboard51-web
+  shape: web-nextjs
+  summary: Task board on the start page
+  acs:
+  - AC-001.4
+  - AC-001.5
+  - AC-001.6
+  - AC-001.7
+  - AC-001.8
+  criteria:
+  - Given `GET /tasks` on the Task API returns tasks, when a person opens `/`, then the page lists every
+    returned task in the order returned, each showing its `title` and its `due_date` as `YYYY-MM-DD`,
+    or the text "No due date" when `due_date` is `null` (system AC-001.4)
+  - Given `GET /tasks` returns `[]`, when a person opens `/`, then the page shows the text "No tasks yet."
+    and the create form with a title field and a date-picker due date field (system AC-001.5)
+  - 'Given the board is open, when a person enters the title "Write report" and the due date 2027-01-15
+    and submits, then `POST /tasks` is sent with `{"title": "Write report", "due_date": "2027-01-15"}`,
+    and on `201` the returned task appears in the list without a page reload and both fields are emptied
+    (system AC-001.6)'
+  - Given the board is open, when a person submits a title with an empty due date, then `POST /tasks`
+    is sent with `due_date` `null` and on `201` the task appears showing "No due date" (system AC-001.6)
+  - Given the board is open, when a person submits an empty or whitespace-only title or a title longer
+    than 200 characters after trimming, then the page shows "Enter a title of 1 to 200 characters." at
+    the title field, keeps the entered values and sends no `POST /tasks` (system AC-001.7)
+  - Given the board is open, when `POST /tasks` answers `422` with a `detail` entry whose `loc` ends in
+    `title`, then the page shows "Enter a title of 1 to 200 characters." at the title field and keeps
+    the entered values (system AC-001.7)
+  - Given `GET /tasks` cannot be reached, times out or answers anything but `200` with a JSON array, when
+    a person opens `/`, then the page shows "Tasks could not be loaded. Try again later." instead of the
+    list (system AC-001.8)
+  - Given `POST /tasks` cannot be reached, times out or answers anything but `201` or a `422` naming `title`,
+    when a person submits the form, then the page shows "The task could not be saved. Try again." and
+    keeps the entered values (system AC-001.8)
+  arguments: |
+    The board is the start page `/` (A5), texts in English as quoted (A8), no login (A9).
+    The site calls the Task API from the server only (Server Component for the list, a Server Action or route
+    handler for the create), at the base URL in env API_URL (in the cluster http://taskboard51-api); never from the browser.
+    Show `due_date` as the API's string; do not parse it into a Date (time-zone shifts).
+  depends_on: []
+  done: true
 gitops_pin:
-  - service: taskboard51-api
-    overlay: dev
-    apply_after: taskboard51-api
-    note: the database-backed API goes to dev as soon as it merges; the postgres resource and DATABASE_URL are already in place (before-merge entry)
-  - service: taskboard51-web
-    overlay: dev
-    apply_after: merge_of_all
-    note: the board is pinned once the database-backed API is merged, so the dev board shows durable tasks from its first deploy
+- service: taskboard51-api
+  overlay: dev
+  apply_after: taskboard51-api
+  note: the database-backed API goes to dev as soon as it merges; the postgres resource and DATABASE_URL
+    are already in place (before-merge entry)
+- service: taskboard51-web
+  overlay: dev
+  apply_after: merge_of_all
+  note: the board is pinned once the database-backed API is merged, so the dev board shows durable tasks
+    from its first deploy
 ---
 
 ## taskboard51-gitops — Postgres for the Task API, two API instances in dev, and the API address for the web site
