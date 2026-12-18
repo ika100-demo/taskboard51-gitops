@@ -1,7 +1,7 @@
 ---
 spec_id: 001-persistent-tasks-and-web-task-board
 title: Persistent tasks and web task board
-status: draft
+status: approved
 priority: P1
 shape: gitops-app
 ---
@@ -66,3 +66,4 @@ None.
 
 - 2026-12-18 created
 - 2026-12-18 priority P1 proposed: P1: normal bug or feature
+- 2026-12-18 approved
